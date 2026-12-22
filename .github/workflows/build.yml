@@ -1,0 +1,310 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android SDK 34
+        run: |
+          SDK=$(find $ANDROID_HOME -name sdkmanager | head -n 1)
+          yes | "$SDK" --licenses > /dev/null || true
+          "$SDK" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Prepare project files
+        run: |
+          mkdir -p app/src/main/assets app/src/main/res/drawable app/src/main/java/com/mouth/app
+          for i in 1 2 3 4; do
+            for ext in jpg jpeg png; do
+              if [ -f "$i.$ext" ]; then cp "$i.$ext" "app/src/main/assets/$i.$ext"; break; fi
+            done
+          done
+          if [ -f "1.jpg" ]; then cp "1.jpg" app/src/main/res/drawable/ic_launcher.jpg;
+          elif [ -f "1.png" ]; then cp "1.png" app/src/main/res/drawable/ic_launcher.png;
+          else echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" | base64 -d > app/src/main/res/drawable/ic_launcher.png; fi
+
+          cat << 'EOF' > app/src/main/assets/index.html
+          <!DOCTYPE html>
+          <html lang="ru"><head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+          <title>Vtube gubby</title>
+          <style>
+          *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+          html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#f4f4f9;color:#222;overflow:hidden;user-select:none}
+          body{display:flex;flex-direction:column;align-items:center;padding:12px}
+          body.clean{background:#fff;padding:0;justify-content:center}
+          body.clean .controls,body.clean .badge{display:none!important}
+          body.clean .stage-wrapper{width:100vw;height:100vw;max-width:100vmin;max-height:100vmin;border-radius:0;border:none;box-shadow:none}
+          .stage-wrapper{position:relative;width:320px;height:320px;max-width:92vw;max-height:92vw;background:#fff;border-radius:32px;box-shadow:0 6px 24px rgba(0,0,0,.08);overflow:hidden;border:2px solid #e5e7eb}
+          .frame{position:absolute;inset:0;opacity:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font-size:64px;color:#ddd}
+          .frame.active{opacity:1}
+          .frame img{width:100%;height:100%;object-fit:contain}
+          .badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px;pointer-events:none;z-index:10}
+          .controls{margin-top:10px;background:#fff;padding:14px;border-radius:28px;box-shadow:0 4px 14px rgba(0,0,0,.05);width:340px;max-width:92vw;max-height:48vh;overflow-y:auto}
+          .row{margin-bottom:8px;display:flex;flex-direction:column;gap:3px}
+          label{font-size:13px;font-weight:600;display:flex;justify-content:space-between;color:#444}
+          input[type="range"]{width:100%;accent-color:#4f46e5}
+          .meter{height:8px;background:#e5e7eb;border-radius:5px;overflow:hidden}
+          .mf{height:100%;width:0%;background:#10b981}
+          .buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+          button{padding:12px 6px;border:none;border-radius:18px;background:#4f46e5;color:#fff;font-weight:600;font-size:13px;cursor:pointer;min-height:42px}
+          button.sec{background:#e0e7ff;color:#3730a3}
+          button.green{background:#059669}
+          button.full{grid-column:1/-1}
+          </style></head><body>
+          <div class="stage-wrapper" id="stage">
+          <div class="badge" id="stateBadge">1: Глаза открыты, рот закрыт</div>
+          <div id="f1" class="frame active"></div><div id="f2" class="frame"></div><div id="f3" class="frame"></div><div id="f4" class="frame"></div>
+          </div>
+          <div class="controls">
+          <div class="row"><label><span>Порог громкости (рот)</span><span id="threshVal">0.02</span></label><input type="range" id="threshold" min="0.005" max="0.2" step="0.005" value="0.02"></div>
+          <div class="row"><label>Уровень: <span id="rmsVal">0.000</span></label><div class="meter"><div id="meterFill" class="mf"></div></div></div>
+          <div class="row"><label><span>Интервал моргания (сек)</span><span id="blinkRangeVal">2.5 – 5.0</span></label><input type="range" id="blinkMin" min="0.8" max="6" step="0.1" value="2.5"><input type="range" id="blinkMax" min="1.5" max="10" step="0.1" value="5"></div>
+          <div class="row"><label><span>Длительность моргания (мс)</span><span id="blinkDurVal">120</span></label><input type="range" id="blinkDur" min="50" max="350" step="10" value="120"></div>
+          <div class="buttons">
+          <button id="startOverlayBtn" class="green full" type="button">🚀 Запустить окно Vtube gubby</button>
+          <button id="stopOverlayBtn" class="sec full" type="button">⏹ Остановить окно</button>
+          <button id="micBtn" class="sec" type="button">🎤 Тест голоса</button>
+          <button id="testBlinkBtn" class="sec" type="button">😑 Моргнуть</button>
+          <button id="testOpenBtn" class="sec" type="button">💬 Тест рта</button>
+          <button id="cleanBtn" class="sec" type="button">🚀 Только лицо</button>
+          </div></div>
+          <script>
+          const frames=['f1','f2','f3','f4'].map(id=>document.getElementById(id));
+          const names=['1: Глаза открыты, рот закрыт','2: Глаза открыты, рот открыт','3: Глаза закрыты, рот закрыт','4: Глаза закрыты, рот открыт'];
+          const imgs=[null,null,null,null],exts=['jpg','jpeg','png'];
+          frames.forEach((el,i)=>{const n=i+1;let k=0;const im=new Image();im.style.width='100%';im.style.height='100%';im.style.objectFit='contain';im.onload=()=>imgs[i]=im;im.onerror=()=>{k++;if(k<exts.length)im.src=n+'.'+exts[k];else el.textContent=n;};im.src=n+'.'+exts[k];el.appendChild(im);});
+          const th=document.getElementById('threshold'),thV=document.getElementById('threshVal'),bMin=document.getElementById('blinkMin'),bMax=document.getElementById('blinkMax'),bDur=document.getElementById('blinkDur'),bR=document.getElementById('blinkRangeVal'),bDV=document.getElementById('blinkDurVal');
+          window.updateLabels=function(){thV.textContent=parseFloat(th.value).toFixed(3);bDV.textContent=bDur.value;let mn=parseFloat(bMin.value),mx=parseFloat(bMax.value);if(mn>=mx){mx=mn+0.5;bMax.value=mx;}bR.textContent=mn.toFixed(1)+' – '+mx.toFixed(1);};
+          [th,bMin,bMax,bDur].forEach(e=>e.addEventListener('input',updateLabels));updateLabels();
+          let latestRms=0,audioActive=false,smoothed=0,isMouth=false,hold=0,isBlink=false,blinkEnd=0,nextBlink=performance.now()+1500,cur=-1,forceMouth=null;
+          let aCtx=null,analyser=null,data=null,src=null,stream=null,gain=null,proc=null;
+          function setFrame(idx){if(cur===idx)return;cur=idx;frames.forEach((e,i)=>e.classList.toggle('active',i===idx));document.getElementById('stateBadge').textContent=names[idx];}
+          function tick(now){
+          if(!isBlink&&now>=nextBlink){isBlink=true;blinkEnd=now+parseFloat(bDur.value);}
+          else if(isBlink&&now>=blinkEnd){isBlink=false;const mn=parseFloat(bMin.value)*1000,mx=parseFloat(bMax.value)*1000;nextBlink=now+mn+Math.random()*(mx-mn);}
+          if(forceMouth!==null){isMouth=forceMouth;}
+          else if(audioActive){const r=latestRms;if(r>smoothed)smoothed=smoothed*0.35+r*0.65;else smoothed=smoothed*0.82+r*0.18;const t=parseFloat(th.value);document.getElementById('rmsVal').textContent=smoothed.toFixed(3);const mf=document.getElementById('meterFill');mf.style.width=Math.min(100,(smoothed/0.25)*100)+'%';mf.style.background=smoothed>t?'#ef4444':'#10b981';if(smoothed>t){isMouth=true;hold=now+90;}else if(now>hold){isMouth=false;}}
+          setFrame(!isBlink?(isMouth?1:0):(isMouth?3:2));
+          }
+          function raf(n){tick(n);requestAnimationFrame(raf);}
+          setInterval(()=>tick(performance.now()),120);requestAnimationFrame(raf);
+          window.setNativeLevel=function(r){latestRms=r;audioActive=true;forceMouth=null;};
+          async function toggleMic(){if(audioActive&&!window.Android){stopMic();return;}try{aCtx=aCtx||new (window.AudioContext||window.webkitAudioContext)();if(aCtx.state==='suspended')await aCtx.resume();stream=await navigator.mediaDevices.getUserMedia({audio:true});analyser=aCtx.createAnalyser();analyser.fftSize=1024;data=new Uint8Array(analyser.fftSize);src=aCtx.createMediaStreamSource(stream);src.connect(analyser);proc=aCtx.createScriptProcessor(1024,1,1);proc.onaudioprocess=e=>{const ch=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<ch.length;i++)s+=ch[i]*ch[i];latestRms=Math.sqrt(s/ch.length);audioActive=true;};analyser.connect(proc);gain=aCtx.createGain();gain.gain.value=0;proc.connect(gain);gain.connect(aCtx.destination);audioActive=true;document.getElementById('micBtn').textContent='⏹ Стоп теста';}catch(e){alert('Микрофон: '+e.message);}}
+          function stopMic(){audioActive=false;if(stream)stream.getTracks().forEach(t=>t.stop());if(src)src.disconnect();if(proc)proc.disconnect();if(gain)gain.disconnect();stream=null;src=null;proc=null;gain=null;latestRms=0;smoothed=0;document.getElementById('micBtn').textContent='🎤 Тест голоса';}
+          document.getElementById('micBtn').onclick=toggleMic;
+          document.getElementById('testBlinkBtn').onclick=()=>{isBlink=true;blinkEnd=performance.now()+160;};
+          document.getElementById('testOpenBtn').onclick=()=>{forceMouth=forceMouth===true?false:true;};
+          document.getElementById('cleanBtn').onclick=()=>{document.body.classList.add('clean');};
+          let taps=0,tt=null;document.getElementById('stage').onclick=()=>{if(!document.body.classList.contains('clean'))return;taps++;clearTimeout(tt);tt=setTimeout(()=>taps=0,800);if(taps>=3){taps=0;document.body.classList.remove('clean');}};
+          document.getElementById('startOverlayBtn').onclick=()=>{stopMic();const s=[th.value,bMin.value,bMax.value,bDur.value].join(',');if(window.Android&&window.Android.startOverlay)window.Android.startOverlay(s);else document.body.classList.add('clean');};
+          document.getElementById('stopOverlayBtn').onclick=()=>{if(window.Android&&window.Android.stopOverlay)window.Android.stopOverlay();};
+          </script></body></html>
+          EOF
+
+          cat << 'EOF' > settings.gradle
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'VtubeGubby'
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins { id 'com.android.application' version '8.1.4' apply false }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.mouth.app'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.mouth.vtubegubby"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+          }
+          dependencies { implementation 'androidx.webkit:webkit:1.8.0' }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <application android:label="Vtube gubby" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".OverlayService" android:exported="false" android:foregroundServiceType="microphone"/>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/mouth/app/MainActivity.java
+          package com.mouth.app;
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.webkit.WebViewAssetLoader;
+
+          public class MainActivity extends Activity {
+              WebView wv;
+              String pendingSettings = null;
+              boolean pendingStart = false;
+
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  wv = new WebView(this);
+                  setContentView(wv);
+                  wv.setBackgroundColor(0xFFFFFFFF);
+                  WebSettings s = wv.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+
+                  final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                      .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                      .build();
+                  wv.setWebViewClient(new WebViewClient() {
+                      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                          return loader.shouldInterceptRequest(r.getUrl());
+                      }
+                  });
+                  wv.setWebChromeClient(new WebChromeClient() {
+                      @Override public void onPermissionRequest(PermissionRequest r) { r.grant(r.getResources()); }
+                  });
+                  wv.addJavascriptInterface(new Object() {
+                      @JavascriptInterface public void startOverlay(String settings) {
+                          runOnUiThread(() -> { pendingSettings = settings; pendingStart = true; checkAndStart(); });
+                      }
+                      @JavascriptInterface public void stopOverlay() {
+                          runOnUiThread(() -> stopService(new Intent(MainActivity.this, OverlayService.class)));
+                      }
+                  }, "Android");
+
+                  wv.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+
+                  if (Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+                  }
+                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
+                  }
+              }
+
+              void checkAndStart() {
+                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
+                      return;
+                  }
+                  if (!Settings.canDrawOverlays(this)) {
+                      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                      return;
+                  }
+                  if (pendingStart) {
+                      pendingStart = false;
+                      Intent i = new Intent(this, OverlayService.class);
+                      i.putExtra("settings", pendingSettings);
+                      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                      else startService(i);
+                  }
+              }
+
+              @Override protected void onResume() { super.onResume(); if (pendingStart) checkAndStart(); }
+              @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) { super.onRequestPermissionsResult(rc, p, g); if (pendingStart) checkAndStart(); }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/mouth/app/OverlayService.java
+          package com.mouth.app;
+          import android.app.*;
+          import android.content.Intent;
+          import android.content.pm.ServiceInfo;
+          import android.graphics.*;
+          import android.graphics.drawable.GradientDrawable;
+          import android.media.*;
+          import android.os.*;
+          import android.view.*;
+          import android.webkit.*;
+          import android.widget.FrameLayout;
+          import androidx.webkit.WebViewAssetLoader;
+
+          public class OverlayService extends Service {
+              WebView wv;
+              FrameLayout root;
+              GradientDrawable bgDrawable;
+              WindowManager wm;
+              WindowManager.LayoutParams lp;
+              AudioRecord ar;
+              volatile boolean rec;
+              float dx, dy;
+              int sx, sy;
+              int sizeDp = 130;
+              String settingsStr = "0.02,2.5,5,120";
+
+              @Override public void onCreate() {
+                  super.onCreate();
+                  if (getIntent() != null && getIntent().getStringExtra("settings") != null) {
+                      settingsStr = getIntent().getStringExtra("settings");
+                  }
+                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  String ch = "m";
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      getSystemService(NotificationManager.class).createNotificationChannel(
+                          new NotificationChannel(ch, "Окно", NotificationManager.IMPORTANCE_LOW));
+                  }
+                  Notification.Builder nb = Build.VERSION.SDK_INT >= 26
+                      ? new Notification.Builder(this, ch)
+                      : new Notification.Builder(this);
+                  nb.setContentTitle("Vtube gubby").setSmallIcon(android.R.drawable.ic_btn_speak_now);
+                  if (Build.VERSION.SDK_INT >= 29) startForeground(1, nb.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                  else startForeground(1, nb.build());
+
+                  root = new FrameLayout(this);
+                  b
