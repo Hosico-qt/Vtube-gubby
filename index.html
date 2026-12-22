@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<meta name="theme-color" content="#4f46e5">
+<title>Анимация рта</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;font-family:system-ui,sans-serif;background:#f4f4f9;color:#222;overflow:hidden;user-select:none}
+body{display:flex;flex-direction:column;align-items:center;padding:12px}
+body.clean{background:#fff;padding:0;justify-content:center}
+body.clean .controls,body.clean .badge{display:none!important}
+body.clean .stage-wrapper{width:100vw;height:100vw;max-width:100vmin;max-height:100vmin;border-radius:0;border:none;box-shadow:none}
+body.mini{padding:0;background:transparent}
+body.mini .controls,body.mini .badge{display:none!important}
+body.mini .stage-wrapper{position:fixed;right:12px;bottom:80px;width:120px;height:120px;max-width:none;max-height:none;border-radius:18px;border:2px solid #4f46e5;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:99999;cursor:grab;touch-action:none}
+.stage-wrapper{position:relative;width:340px;height:340px;max-width:92vw;max-height:92vw;background:#fff;border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.08);overflow:hidden;border:2px solid #e5e7eb}
+.frame{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .015s linear;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:700;color:#ddd}
+.frame.active{opacity:1}
+.frame img{width:100%;height:100%;object-fit:contain;display:block}
+.badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px;pointer-events:none;z-index:10}
+.controls{margin-top:12px;background:#fff;padding:14px;border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.05);width:340px;max-width:92vw;max-height:46vh;overflow-y:auto}
+.row{margin-bottom:10px;display:flex;flex-direction:column;gap:4px}
+label{font-size:13px;font-weight:600;display:flex;justify-content:space-between;color:#444}
+input[type="range"]{width:100%;accent-color:#4f46e5}
+.meter{height:10px;background:#e5e7eb;border-radius:6px;overflow:hidden}
+.meter-fill{height:100%;width:0%;background:#10b981}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+button{padding:12px 8px;border:none;border-radius:10px;background:#4f46e5;color:#fff;font-weight:600;font-size:13px;cursor:pointer;min-height:44px}
+button.sec{background:#e0e7ff;color:#3730a3}
+button.green{background:#059669}
+button.full{grid-column:1/-1}
+.status{font-size:12px;color:#333;margin-top:8px;line-height:1.4;background:#f8fafc;padding:8px;border-radius:8px;word-break:break-word}
+#pipVideo{position:fixed;left:-9999px;top:-9999px;width:8px;height:8px;opacity:.01;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="stage-wrapper" id="stage">
+  <div class="badge" id="stateBadge">1: Глаза открыты, рот закрыт</div>
+  <div id="frame1" class="frame active"></div>
+  <div id="frame2" class="frame"></div>
+  <div id="frame3" class="frame"></div>
+  <div id="frame4" class="frame"></div>
+</div>
+
+<div class="controls" id="controls">
+  <div class="row"><label><span>Порог громкости (рот)</span><span id="threshVal">0.02</span></label><input type="range" id="threshold" min="0.005" max="0.2" step="0.005" value="0.02"></div>
+  <div class="row"><label>Уровень микрофона: <span id="rmsVal">0.000</span></label><div class="meter"><div id="meterFill" class="meter-fill"></div></div></div>
+  <div class="row"><label><span>Интервал моргания (сек)</span><span id="blinkRangeVal">2.5 – 5.0</span></label><input type="range" id="blinkMin" min="0.8" max="6" step="0.1" value="2.5"><input type="range" id="blinkMax" min="1.5" max="10" step="0.1" value="5"></div>
+  <div class="row"><label><span>Длительность моргания (мс)</span><span id="blinkDurVal">120</span></label><input type="range" id="blinkDur" min="50" max="350" step="10" value="120"></div>
+  <div class="buttons">
+    <button id="micBtn" type="button" class="green full">🎤 Включить микрофон</button>
+    <button id="pipBtn" type="button" class="full">🗗 Плавающее окно (поверх других приложений)</button>
+    <button id="cleanBtn" type="button" class="full">🚀 Режим стрима (только лицо)</button>
+    <button id="miniBtn" type="button" class="sec">📌 Мини-окно внутри Chrome</button>
+    <button id="testOpenBtn" type="button" class="sec">💬 Тест рта</button>
+    <button id="testBlinkBtn" type="button" class="sec">😑 Моргнуть</button>
+    <button id="stopBtn" type="button" class="sec full">⏹ Остановить микрофон</button>
+  </div>
+  <div class="status" id="status">Проверка...</div>
+</div>
+
+<canvas id="pipCanvas" width="512" height="512" style="display:none"></canvas>
+<video id="pipVideo" muted playsinline autoplay></video>
+
+<script>
+function makeIcon(size){
+  const c=document.createElement('canvas');c.width=size;c.height=size;
+  const x=c.getContext('2d');x.fillStyle='#4f46e5';x.fillRect(0,0,size,size);
+  x.fillStyle='#fff';x.font='bold '+(size*0.45)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';
+  x.fillText('😐',size/2,size/2+size*0.03);return c.toDataURL('image/png');
+}
+const manifest={
+  name:"Анимация рта",short_name:"Рот",id:location.href,start_url:location.href,scope:location.href,
+  display:"standalone",orientation:"portrait",background_color:"#ffffff",theme_color:"#4f46e5",
+  icons:[{src:makeIcon(192),sizes:"192x192",type:"image/png"},{src:makeIcon(512),sizes:"512x512",type:"image/png"}]
+};
+const mBlob=new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'});
+const mLink=document.createElement('link');mLink.rel='manifest';mLink.href=URL.createObjectURL(mBlob);document.head.appendChild(mLink);
+
+const frames=['frame1','frame2','frame3','frame4'].map(id=>document.getElementById(id));
+const stateNames=['1: Глаза открыты, рот закрыт','2: Глаза открыты, рот открыт','3: Глаза закрыты, рот закрыт','4: Глаза закрыты, рот открыт'];
+const loadedImgs=[null,null,null,null],exts=['jpg','jpeg','png','webp'];
+frames.forEach((el,i)=>{
+  const num=i+1;let k=0;const img=new Image();
+  img.style.width='100%';img.style.height='100%';img.style.objectFit='contain';
+  img.onload=()=>loadedImgs[i]=img;
+  img.onerror=()=>{k++;if(k<exts.length)img.src=num+'.'+exts[k];else el.textContent=num;};
+  img.src=num+'.'+exts[k];el.appendChild(img);
+});
+
+const stage=document.getElementById('stage'),badge=document.getElementById('stateBadge');
+const thresholdSlider=document.getElementById('threshold'),threshVal=document.getElementById('threshVal');
+const rmsVal=document.getElementById('rmsVal'),meterFill=document.getElementById('meterFill');
+const statusEl=document.getElementById('status'),micBtn=document.getElementById('micBtn');
+const blinkMin=document.getElementById('blinkMin'),blinkMax=document.getElementById('blinkMax'),blinkRangeVal=document.getElementById('blinkRangeVal');
+const blinkDur=document.getElementById('blinkDur'),blinkDurVal=document.getElementById('blinkDurVal');
+const pipCanvas=document.getElementById('pipCanvas'),pipCtx=pipCanvas.getContext('2d'),pipVideo=document.getElementById('pipVideo');
+
+let pipReady=false,audioCtx=null,analyser=null,dataArray=null,sourceNode=null,micStream=null,silentGain=null,scriptProc=null,audioActive=false;
+let latestRms=0,smoothedVolume=0,isMouthOpen=false,mouthHoldUntil=0;
+let isBlinking=false,blinkEndTime=0,nextBlinkTime=performance.now()+1200;
+let currentFrame=-1,forceMouth=null,miniMode=false,dragState=null,tapCount=0,tapTimer=null;
+
+function log(m){statusEl.textContent=m;}
+function drawPip(idx){
+  pipCtx.fillStyle='#fff';pipCtx.fillRect(0,0,512,512);
+  const img=loadedImgs[idx];
+  if(img&&img.complete&&img.naturalWidth>0){
+    const r=Math.min(512/img.naturalWidth,512/img.naturalHeight);
+    const w=img.naturalWidth*r,h=img.naturalHeight*r;
+    pipCtx.drawImage(img,(512-w)/2,(512-h)/2,w,h);
+  }
+}
+function setFrame(idx){
+  if(currentFrame===idx)return;
+  currentFrame=idx;frames.forEach((el,i)=>el.classList.toggle('active',i===idx));
+  badge.textContent=stateNames[idx];drawPip(idx);
+}
+function initPip(){
+  if(pipReady)return;
+  if(typeof pipCanvas.captureStream!=='function')return;
+  pipVideo.srcObject=pipCanvas.captureStream(30);
+  pipVideo.play().catch(()=>{});
+  pipReady=true;drawPip(currentFrame>=0?currentFrame:0);
+}
+function updateLabels(){
+  threshVal.textContent=parseFloat(thresholdSlider.value).toFixed(3);
+  blinkDurVal.textContent=blinkDur.value;
+  let mn=parseFloat(blinkMin.value),mx=parseFloat(blinkMax.value);
+  if(mn>=mx){mx=mn+0.5;blinkMax.value=mx;}
+  blinkRangeVal.textContent=mn.toFixed(1)+' – '+mx.toFixed(1);
+}
+[thresholdSlider,blinkMin,blinkMax,blinkDur].forEach(el=>el.addEventListener('input',updateLabels));
+updateLabels();
+
+// Главный тик: вызывается и из rAF (на экране), и из аудиопотока ScriptProcessor (работает в фоне/PiP)
+function tick(now){
+  if(!isBlinking&&now>=nextBlinkTime){
+    isBlinking=true;blinkEndTime=now+parseFloat(blinkDur.value);
+  }else if(isBlinking&&now>=blinkEndTime){
+    isBlinking=false;
+    if(Math.random()<0.15)nextBlinkTime=now+110+Math.random()*70;
+    else{
+      const mn=parseFloat(blinkMin.value)*1000,mx=parseFloat(blinkMax.value)*1000;
+      nextBlinkTime=now+mn+Math.random()*(mx-mn);
+    }
+  }
+  if(forceMouth!==null){
+    isMouthOpen=forceMouth;
+  }else if(audioActive){
+    const rms=latestRms;
+    if(rms>smoothedVolume)smoothedVolume=smoothedVolume*0.35+rms*0.65;
+    else smoothedVolume=smoothedVolume*0.82+rms*0.18;
+    const th=parseFloat(thresholdSlider.value);
+    rmsVal.textContent=smoothedVolume.toFixed(3);
+    meterFill.style.width=Math.min(100,(smoothedVolume/0.25)*100)+'%';
+    meterFill.style.background=smoothedVolume>th?'#ef4444':'#10b981';
+    if(smoothedVolume>th){isMouthOpen=true;mouthHoldUntil=now+90;}
+    else if(now>mouthHoldUntil){isMouthOpen=false;}
+  }else{
+    meterFill.style.width='0%';
+  }
+  let target;
+  if(!isBlinking)target=isMouthOpen?1:0;
+  else target=isMouthOpen?3:2;
+  setFrame(target);
+}
+
+async function startMic(){
+  try{
+    if(!window.isSecureContext)throw new Error('Нужен HTTPS (netlify.app), а не локальный файл.');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Нет поддержки микрофона.');
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')await audioCtx.resume();
+    try{
+      micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    }catch(e){
+      micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    }
+    if(sourceNode)sourceNode.disconnect();
+    if(silentGain)silentGain.disconnect();
+    if(scriptProc)scriptProc.disconnect();
+
+    analyser=audioCtx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=0.3;
+    dataArray=new Uint8Array(analyser.fftSize);
+    sourceNode=audioCtx.createMediaStreamSource(micStream);
+    sourceNode.connect(analyser);
+
+    // Аудио-процессор: тикает даже в фоне/PiP и считает громкость напрямую
+    scriptProc=audioCtx.createScriptProcessor(1024,1,1);
+    scriptProc.onaudioprocess=(e)=>{
+      const ch=e.inputBuffer.getChannelData(0);
+      let sum=0;
+      for(let i=0;i<ch.length;i++){sum+=ch[i]*ch[i];}
+      latestRms=Math.sqrt(sum/ch.length);
+      tick(performance.now());
+    };
+    analyser.connect(scriptProc);
+
+    silentGain=audioCtx.createGain();silentGain.gain.value=0;
+    scriptProc.connect(silentGain);silentGain.connect(audioCtx.destination);
+
+    audioActive=true;forceMouth=null;
+    micBtn.textContent='🎤 Микрофон работает';
+    initPip();
+    log('✅ Микрофон работает. Для стрима нажмите «Плавающее окно».');
+  }catch(err){
+    log('❌ Ошибка: '+err.message);
+  }
+}
+function stopMic(){
+  if(micStream)micStream.getTracks().forEach(t=>t.stop());
+  if(sourceNode)sourceNode.disconnect();
+  if(silentGain)silentGain.disconnect();
+  if(scriptProc)scriptProc.disconnect();
+  micStream=null;audioActive=false;isMouthOpen=false;smoothedVolume=0;latestRms=0;
+  meterFill.style.width='0%';rmsVal.textContent='0.000';
+  micBtn.textContent='🎤 Включить микрофон';log('Микрофон остановлен.');
+}
+
+micBtn.onclick=startMic;
+document.getElementById('stopBtn').onclick=stopMic;
+document.getElementById('testBlinkBtn').onclick=()=>{isBlinking=true;blinkEndTime=performance.now()+160;};
+document.getElementById('testOpenBtn').onclick=()=>{forceMouth=!forceMouth;log(forceMouth?'Тест: рот открыт':'Тест: рот закрыт');};
+document.getElementById('cleanBtn').onclick=()=>{
+  document.body.classList.remove('mini');document.body.classList.add('clean');
+  if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});
+};
+stage.addEventListener('pointerup',()=>{
+  if(!document.body.classList.contains('clean'))return;
+  tapCount++;clearTimeout(tapTimer);tapTimer=setTimeout(()=>tapCount=0,800);
+  if(tapCount>=3){tapCount=0;document.body.classList.remove('clean');
+    if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
+  }
+});
+document.getElementById('miniBtn').onclick=()=>{
+  if(!miniMode){
+    document.body.classList.remove('clean');document.body.classList.add('mini');miniMode=true;initPip();
+  }else{
+    document.body.classList.remove('mini');miniMode=false;
+    stage.style.left='';stage.style.top='';stage.style.right='12px';stage.style.bottom='80px';
+  }
+};
+stage.addEventListener('pointerdown',e=>{
+  if(!miniMode)return;
+  const r=stage.getBoundingClientRect();
+  dragState={sx:e.clientX,sy:e.clientY,sl:r.left,st:r.top};
+  stage.style.right='auto';stage.style.bottom='auto';stage.style.left=r.left+'px';stage.style.top=r.top+'px';
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove',e=>{
+  if(!dragState||!miniMode)return;
+  const dx=e.clientX-dragState.sx,dy=e.clientY-dragState.sy;
+  const mx=window.innerWidth-stage.offsetWidth,my=window.innerHeight-stage.offsetHeight;
+  stage.style.left=Math.max(0,Math.min(mx,dragState.sl+dx))+'px';
+  stage.style.top=Math.max(0,Math.min(my,dragState.st+dy))+'px';
+});
+stage.addEventListener('pointerup',()=>dragState=null);
+stage.addEventListener('pointercancel',()=>dragState=null);
+
+document.getElementById('pipBtn').onclick=async()=>{
+  try{
+    initPip();
+    if(!document.pictureInPictureEnabled||typeof pipVideo.requestPictureInPicture!=='function')
+      throw new Error('PiP не поддерживается на этом телефоне/браузере');
+    if(document.pictureInPictureElement)await document.exitPictureInPicture();
+    else await pipVideo.requestPictureInPicture();
+  }catch(err){
+    log('PiP недоступен: '+err.message+'. Попробуйте открыть в Chrome и включить «Без ограничений» для батареи.');
+  }
+};
+
+function rafLoop(now){tick(now);requestAnimationFrame(rafLoop);}
+setInterval(()=>tick(performance.now()),120); // страховка, если нет микрофона
+setFrame(0);requestAnimationFrame(rafLoop);
+if(!window.isSecureContext)log('⚠️ Открой по ссылке https://...netlify.app');
+</script>
+</body>
+</html>
