@@ -23,97 +23,18 @@ jobs:
           yes | "$SDK" --licenses > /dev/null || true
           "$SDK" "platforms;android-34" "build-tools;34.0.0" > /dev/null
 
-      - name: Prepare project files
+      - name: Prepare files
         run: |
           mkdir -p app/src/main/assets app/src/main/res/drawable app/src/main/java/com/mouth/app
+          cp index.html app/src/main/assets/index.html
           for i in 1 2 3 4; do
-            for ext in jpg jpeg png; do
-              if [ -f "$i.$ext" ]; then cp "$i.$ext" "app/src/main/assets/$i.$ext"; break; fi
+            for e in jpg jpeg png; do
+              [ -f "$i.$e" ] && cp "$i.$e" "app/src/main/assets/$i.$e" && break
             done
           done
           if [ -f "1.jpg" ]; then cp "1.jpg" app/src/main/res/drawable/ic_launcher.jpg;
           elif [ -f "1.png" ]; then cp "1.png" app/src/main/res/drawable/ic_launcher.png;
           else echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" | base64 -d > app/src/main/res/drawable/ic_launcher.png; fi
-
-          cat << 'EOF' > app/src/main/assets/index.html
-          <!DOCTYPE html>
-          <html lang="ru"><head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-          <title>Vtube gubby</title>
-          <style>
-          *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-          html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#f4f4f9;color:#222;overflow:hidden;user-select:none}
-          body{display:flex;flex-direction:column;align-items:center;padding:12px}
-          body.clean{background:#fff;padding:0;justify-content:center}
-          body.clean .controls,body.clean .badge{display:none!important}
-          body.clean .stage-wrapper{width:100vw;height:100vw;max-width:100vmin;max-height:100vmin;border-radius:0;border:none;box-shadow:none}
-          .stage-wrapper{position:relative;width:320px;height:320px;max-width:92vw;max-height:92vw;background:#fff;border-radius:32px;box-shadow:0 6px 24px rgba(0,0,0,.08);overflow:hidden;border:2px solid #e5e7eb}
-          .frame{position:absolute;inset:0;opacity:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font-size:64px;color:#ddd}
-          .frame.active{opacity:1}
-          .frame img{width:100%;height:100%;object-fit:contain}
-          .badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px;pointer-events:none;z-index:10}
-          .controls{margin-top:10px;background:#fff;padding:14px;border-radius:28px;box-shadow:0 4px 14px rgba(0,0,0,.05);width:340px;max-width:92vw;max-height:48vh;overflow-y:auto}
-          .row{margin-bottom:8px;display:flex;flex-direction:column;gap:3px}
-          label{font-size:13px;font-weight:600;display:flex;justify-content:space-between;color:#444}
-          input[type="range"]{width:100%;accent-color:#4f46e5}
-          .meter{height:8px;background:#e5e7eb;border-radius:5px;overflow:hidden}
-          .mf{height:100%;width:0%;background:#10b981}
-          .buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-          button{padding:12px 6px;border:none;border-radius:18px;background:#4f46e5;color:#fff;font-weight:600;font-size:13px;cursor:pointer;min-height:42px}
-          button.sec{background:#e0e7ff;color:#3730a3}
-          button.green{background:#059669}
-          button.full{grid-column:1/-1}
-          </style></head><body>
-          <div class="stage-wrapper" id="stage">
-          <div class="badge" id="stateBadge">1: Глаза открыты, рот закрыт</div>
-          <div id="f1" class="frame active"></div><div id="f2" class="frame"></div><div id="f3" class="frame"></div><div id="f4" class="frame"></div>
-          </div>
-          <div class="controls">
-          <div class="row"><label><span>Порог громкости (рот)</span><span id="threshVal">0.02</span></label><input type="range" id="threshold" min="0.005" max="0.2" step="0.005" value="0.02"></div>
-          <div class="row"><label>Уровень: <span id="rmsVal">0.000</span></label><div class="meter"><div id="meterFill" class="mf"></div></div></div>
-          <div class="row"><label><span>Интервал моргания (сек)</span><span id="blinkRangeVal">2.5 – 5.0</span></label><input type="range" id="blinkMin" min="0.8" max="6" step="0.1" value="2.5"><input type="range" id="blinkMax" min="1.5" max="10" step="0.1" value="5"></div>
-          <div class="row"><label><span>Длительность моргания (мс)</span><span id="blinkDurVal">120</span></label><input type="range" id="blinkDur" min="50" max="350" step="10" value="120"></div>
-          <div class="buttons">
-          <button id="startOverlayBtn" class="green full" type="button">🚀 Запустить окно Vtube gubby</button>
-          <button id="stopOverlayBtn" class="sec full" type="button">⏹ Остановить окно</button>
-          <button id="micBtn" class="sec" type="button">🎤 Тест голоса</button>
-          <button id="testBlinkBtn" class="sec" type="button">😑 Моргнуть</button>
-          <button id="testOpenBtn" class="sec" type="button">💬 Тест рта</button>
-          <button id="cleanBtn" class="sec" type="button">🚀 Только лицо</button>
-          </div></div>
-          <script>
-          const frames=['f1','f2','f3','f4'].map(id=>document.getElementById(id));
-          const names=['1: Глаза открыты, рот закрыт','2: Глаза открыты, рот открыт','3: Глаза закрыты, рот закрыт','4: Глаза закрыты, рот открыт'];
-          const imgs=[null,null,null,null],exts=['jpg','jpeg','png'];
-          frames.forEach((el,i)=>{const n=i+1;let k=0;const im=new Image();im.style.width='100%';im.style.height='100%';im.style.objectFit='contain';im.onload=()=>imgs[i]=im;im.onerror=()=>{k++;if(k<exts.length)im.src=n+'.'+exts[k];else el.textContent=n;};im.src=n+'.'+exts[k];el.appendChild(im);});
-          const th=document.getElementById('threshold'),thV=document.getElementById('threshVal'),bMin=document.getElementById('blinkMin'),bMax=document.getElementById('blinkMax'),bDur=document.getElementById('blinkDur'),bR=document.getElementById('blinkRangeVal'),bDV=document.getElementById('blinkDurVal');
-          window.updateLabels=function(){thV.textContent=parseFloat(th.value).toFixed(3);bDV.textContent=bDur.value;let mn=parseFloat(bMin.value),mx=parseFloat(bMax.value);if(mn>=mx){mx=mn+0.5;bMax.value=mx;}bR.textContent=mn.toFixed(1)+' – '+mx.toFixed(1);};
-          [th,bMin,bMax,bDur].forEach(e=>e.addEventListener('input',updateLabels));updateLabels();
-          let latestRms=0,audioActive=false,smoothed=0,isMouth=false,hold=0,isBlink=false,blinkEnd=0,nextBlink=performance.now()+1500,cur=-1,forceMouth=null;
-          let aCtx=null,analyser=null,data=null,src=null,stream=null,gain=null,proc=null;
-          function setFrame(idx){if(cur===idx)return;cur=idx;frames.forEach((e,i)=>e.classList.toggle('active',i===idx));document.getElementById('stateBadge').textContent=names[idx];}
-          function tick(now){
-          if(!isBlink&&now>=nextBlink){isBlink=true;blinkEnd=now+parseFloat(bDur.value);}
-          else if(isBlink&&now>=blinkEnd){isBlink=false;const mn=parseFloat(bMin.value)*1000,mx=parseFloat(bMax.value)*1000;nextBlink=now+mn+Math.random()*(mx-mn);}
-          if(forceMouth!==null){isMouth=forceMouth;}
-          else if(audioActive){const r=latestRms;if(r>smoothed)smoothed=smoothed*0.35+r*0.65;else smoothed=smoothed*0.82+r*0.18;const t=parseFloat(th.value);document.getElementById('rmsVal').textContent=smoothed.toFixed(3);const mf=document.getElementById('meterFill');mf.style.width=Math.min(100,(smoothed/0.25)*100)+'%';mf.style.background=smoothed>t?'#ef4444':'#10b981';if(smoothed>t){isMouth=true;hold=now+90;}else if(now>hold){isMouth=false;}}
-          setFrame(!isBlink?(isMouth?1:0):(isMouth?3:2));
-          }
-          function raf(n){tick(n);requestAnimationFrame(raf);}
-          setInterval(()=>tick(performance.now()),120);requestAnimationFrame(raf);
-          window.setNativeLevel=function(r){latestRms=r;audioActive=true;forceMouth=null;};
-          async function toggleMic(){if(audioActive&&!window.Android){stopMic();return;}try{aCtx=aCtx||new (window.AudioContext||window.webkitAudioContext)();if(aCtx.state==='suspended')await aCtx.resume();stream=await navigator.mediaDevices.getUserMedia({audio:true});analyser=aCtx.createAnalyser();analyser.fftSize=1024;data=new Uint8Array(analyser.fftSize);src=aCtx.createMediaStreamSource(stream);src.connect(analyser);proc=aCtx.createScriptProcessor(1024,1,1);proc.onaudioprocess=e=>{const ch=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<ch.length;i++)s+=ch[i]*ch[i];latestRms=Math.sqrt(s/ch.length);audioActive=true;};analyser.connect(proc);gain=aCtx.createGain();gain.gain.value=0;proc.connect(gain);gain.connect(aCtx.destination);audioActive=true;document.getElementById('micBtn').textContent='⏹ Стоп теста';}catch(e){alert('Микрофон: '+e.message);}}
-          function stopMic(){audioActive=false;if(stream)stream.getTracks().forEach(t=>t.stop());if(src)src.disconnect();if(proc)proc.disconnect();if(gain)gain.disconnect();stream=null;src=null;proc=null;gain=null;latestRms=0;smoothed=0;document.getElementById('micBtn').textContent='🎤 Тест голоса';}
-          document.getElementById('micBtn').onclick=toggleMic;
-          document.getElementById('testBlinkBtn').onclick=()=>{isBlink=true;blinkEnd=performance.now()+160;};
-          document.getElementById('testOpenBtn').onclick=()=>{forceMouth=forceMouth===true?false:true;};
-          document.getElementById('cleanBtn').onclick=()=>{document.body.classList.add('clean');};
-          let taps=0,tt=null;document.getElementById('stage').onclick=()=>{if(!document.body.classList.contains('clean'))return;taps++;clearTimeout(tt);tt=setTimeout(()=>taps=0,800);if(taps>=3){taps=0;document.body.classList.remove('clean');}};
-          document.getElementById('startOverlayBtn').onclick=()=>{stopMic();const s=[th.value,bMin.value,bMax.value,bDur.value].join(',');if(window.Android&&window.Android.startOverlay)window.Android.startOverlay(s);else document.body.classList.add('clean');};
-          document.getElementById('stopOverlayBtn').onclick=()=>{if(window.Android&&window.Android.stopOverlay)window.Android.stopOverlay();};
-          </script></body></html>
-          EOF
 
           cat << 'EOF' > settings.gradle
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -128,7 +49,7 @@ jobs:
 
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx2048m
-          android.useAndroidX=true
+          android.useAndroidX=false
           EOF
 
           cat << 'EOF' > app/build.gradle
@@ -148,7 +69,6 @@ jobs:
                   targetCompatibility JavaVersion.VERSION_1_8
               }
           }
-          dependencies { implementation 'androidx.webkit:webkit:1.8.0' }
           EOF
 
           cat << 'EOF' > app/src/main/AndroidManifest.xml
@@ -182,82 +102,48 @@ jobs:
           import android.os.Build;
           import android.os.Bundle;
           import android.provider.Settings;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.PermissionRequest;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebResourceResponse;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import androidx.webkit.WebViewAssetLoader;
-
+          import android.webkit.*;
           public class MainActivity extends Activity {
-              WebView wv;
-              String pendingSettings = null;
-              boolean pendingStart = false;
-
+              WebView wv; String pending = null; boolean startPending = false;
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  wv = new WebView(this);
-                  setContentView(wv);
-                  wv.setBackgroundColor(0xFFFFFFFF);
+                  wv = new WebView(this); setContentView(wv);
                   WebSettings s = wv.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-
-                  final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-                      .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
-                      .build();
-                  wv.setWebViewClient(new WebViewClient() {
-                      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                          return loader.shouldInterceptRequest(r.getUrl());
-                      }
-                  });
+                  s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true); s.setAllowFileAccessFromFileURLs(true);
+                  s.setAllowUniversalAccessFromFileURLs(true);
                   wv.setWebChromeClient(new WebChromeClient() {
                       @Override public void onPermissionRequest(PermissionRequest r) { r.grant(r.getResources()); }
                   });
                   wv.addJavascriptInterface(new Object() {
-                      @JavascriptInterface public void startOverlay(String settings) {
-                          runOnUiThread(() -> { pendingSettings = settings; pendingStart = true; checkAndStart(); });
+                      @JavascriptInterface public void startOverlay(String cfg) {
+                          runOnUiThread(() -> { pending = cfg; startPending = true; check(); });
                       }
                       @JavascriptInterface public void stopOverlay() {
                           runOnUiThread(() -> stopService(new Intent(MainActivity.this, OverlayService.class)));
                       }
                   }, "Android");
-
-                  wv.loadUrl("https://appassets.androidplatform.net/assets/index.html");
-
-                  if (Build.VERSION.SDK_INT >= 33 &&
-                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                  wv.loadUrl("file:///android_asset/index.html");
+                  if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                       requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
-                  }
-                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
                       requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
-                  }
               }
-
-              void checkAndStart() {
+              void check() {
                   if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
-                      return;
+                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100); return;
                   }
                   if (!Settings.canDrawOverlays(this)) {
-                      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
-                      return;
+                      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); return;
                   }
-                  if (pendingStart) {
-                      pendingStart = false;
-                      Intent i = new Intent(this, OverlayService.class);
-                      i.putExtra("settings", pendingSettings);
-                      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-                      else startService(i);
+                  if (startPending) {
+                      startPending = false;
+                      Intent i = new Intent(this, OverlayService.class); i.putExtra("settings", pending);
+                      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
                   }
               }
-
-              @Override protected void onResume() { super.onResume(); if (pendingStart) checkAndStart(); }
-              @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) { super.onRequestPermissionsResult(rc, p, g); if (pendingStart) checkAndStart(); }
+              @Override protected void onResume() { super.onResume(); if (startPending) check(); }
+              @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) { super.onRequestPermissionsResult(rc, p, g); if (startPending) check(); }
           }
           EOF
 
@@ -273,38 +159,106 @@ jobs:
           import android.view.*;
           import android.webkit.*;
           import android.widget.FrameLayout;
-          import androidx.webkit.WebViewAssetLoader;
-
           public class OverlayService extends Service {
-              WebView wv;
-              FrameLayout root;
-              GradientDrawable bgDrawable;
-              WindowManager wm;
-              WindowManager.LayoutParams lp;
-              AudioRecord ar;
-              volatile boolean rec;
-              float dx, dy;
-              int sx, sy;
-              int sizeDp = 130;
-              String settingsStr = "0.02,2.5,5,120";
-
+              WebView wv; FrameLayout root; GradientDrawable bg; WindowManager wm; WindowManager.LayoutParams lp;
+              AudioRecord ar; volatile boolean rec; float dx, dy; int sx, sy, size = 130; String cfg = "0.02,2.5,5,120";
               @Override public void onCreate() {
                   super.onCreate();
-                  if (getIntent() != null && getIntent().getStringExtra("settings") != null) {
-                      settingsStr = getIntent().getStringExtra("settings");
-                  }
+                  if (getIntent() != null && getIntent().getStringExtra("settings") != null) cfg = getIntent().getStringExtra("settings");
                   wm = (WindowManager) getSystemService(WINDOW_SERVICE);
                   String ch = "m";
-                  if (Build.VERSION.SDK_INT >= 26) {
-                      getSystemService(NotificationManager.class).createNotificationChannel(
-                          new NotificationChannel(ch, "Окно", NotificationManager.IMPORTANCE_LOW));
-                  }
-                  Notification.Builder nb = Build.VERSION.SDK_INT >= 26
-                      ? new Notification.Builder(this, ch)
-                      : new Notification.Builder(this);
+                  if (Build.VERSION.SDK_INT >= 26)
+                      getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(ch, "Окно", NotificationManager.IMPORTANCE_LOW));
+                  Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ch) : new Notification.Builder(this);
                   nb.setContentTitle("Vtube gubby").setSmallIcon(android.R.drawable.ic_btn_speak_now);
                   if (Build.VERSION.SDK_INT >= 29) startForeground(1, nb.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                   else startForeground(1, nb.build());
-
                   root = new FrameLayout(this);
-                  b
+                  bg = new GradientDrawable(); bg.setShape(GradientDrawable.RECTANGLE); bg.setColor(Color.WHITE);
+                  bg.setCornerRadius(dp(36)); bg.setStroke(dp(3), 0xFF4F46E5);
+                  root.setBackground(bg); root.setClipToOutline(true);
+                  wv = new WebView(this); wv.setBackgroundColor(Color.TRANSPARENT);
+                  WebSettings s = wv.getSettings();
+                  s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true); s.setAllowFileAccessFromFileURLs(true);
+                  s.setAllowUniversalAccessFromFileURLs(true); s.setMediaPlaybackRequiresUserGesture(false);
+                  wv.setWebChromeClient(new WebChromeClient() {
+                      @Override public void onPermissionRequest(PermissionRequest r) { r.grant(r.getResources()); }
+                  });
+                  wv.setWebViewClient(new WebViewClient() {
+                      @Override public void onPageFinished(WebView v, String u) {
+                          String js = "(function(){try{document.body.classList.add('clean');" +
+                              "var p=('" + cfg + "').split(',');" +
+                              "if(p.length>=4){document.getElementById('threshold').value=p[0];" +
+                              "document.getElementById('blinkMin').value=p[1];" +
+                              "document.getElementById('blinkMax').value=p[2];" +
+                              "document.getElementById('blinkDur').value=p[3];" +
+                              "if(window.updateLabels)updateLabels();}" +
+                              "}catch(e){}})();";
+                          v.evaluateJavascript(js, null);
+                      }
+                  });
+                  wv.loadUrl("file:///android_asset/index.html");
+                  root.addView(wv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                  int t = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+                  lp = new WindowManager.LayoutParams(dp(size), dp(size), t, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+                  lp.gravity = Gravity.TOP | Gravity.START; lp.x = dp(60); lp.y = dp(160);
+                  View.OnTouchListener tl = (v, e) -> {
+                      if (e.getAction() == MotionEvent.ACTION_DOWN) { dx = e.getRawX(); dy = e.getRawY(); sx = lp.x; sy = lp.y; return true; }
+                      if (e.getAction() == MotionEvent.ACTION_MOVE) { lp.x = sx + (int)(e.getRawX() - dx); lp.y = sy + (int)(e.getRawY() - dy); wm.updateViewLayout(root, lp); return true; }
+                      if (e.getAction() == MotionEvent.ACTION_UP) {
+                          if (e.getX() > root.getWidth() - dp(48) && e.getY() < dp(48)) stopSelf();
+                          else if (Math.abs(e.getRawX() - dx) < 10 && Math.abs(e.getRawY() - dy) < 10) {
+                              size = size == 130 ? 190 : 130; lp.width = dp(size); lp.height = dp(size);
+                              bg.setCornerRadius(dp((int)(size * 0.28f))); root.setBackground(bg); wm.updateViewLayout(root, lp);
+                          }
+                          return true;
+                      }
+                      return false;
+                  };
+                  root.setOnTouchListener(tl); wv.setOnTouchListener(tl); wm.addView(root, lp);
+                  int mb = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                  try {
+                      ar = new AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(mb, 2048));
+                      ar.startRecording(); rec = true;
+                      new Thread(() -> {
+                          short[] buf = new short[1024];
+                          while (rec) {
+                              int n = ar.read(buf, 0, buf.length);
+                              if (n > 0) {
+                                  double sum = 0;
+                                  for (int i = 0; i < n; i++) { double x = buf[i] / 32768.0; sum += x * x; }
+                                  final double rms = Math.sqrt(sum / n);
+                                  wv.post(() -> wv.evaluateJavascript("if(window.setNativeLevel)window.setNativeLevel(" + rms + ");", null));
+                              }
+                              try { Thread.sleep(40); } catch (Exception ignored) {}
+                          }
+                      }).start();
+                  } catch (Exception ignored) {}
+              }
+              int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
+              @Override public void onDestroy() {
+                  rec = false;
+                  if (ar != null) { try { ar.stop(); ar.release(); } catch (Exception ignored) {} }
+                  if (root != null) { try { wm.removeView(root); } catch (Exception ignored) {} }
+                  if (wv != null) { try { wv.destroy(); } catch (Exception ignored) {} }
+                  super.onDestroy();
+              }
+              @Override public IBinder onBind(Intent i) { return null; }
+          }
+          EOF
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.4
+
+      - name: Build APK
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mouth-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
